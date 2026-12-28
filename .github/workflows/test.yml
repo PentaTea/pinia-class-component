@@ -1,0 +1,26 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - pinia: 2.3.1
+            persistedstate: 4.2.0
+          - pinia: 3.0.4
+            persistedstate: 4.7.1
+          - pinia: 4.1.1
+            persistedstate: 4.7.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save pinia@${{ matrix.pinia }} pinia-plugin-persistedstate@${{ matrix.persistedstate }}
+      - run: npm run check
