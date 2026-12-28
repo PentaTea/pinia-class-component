@@ -39,3 +39,9 @@ refs.count.value = 1
 cart.count = 1
 // @ts-expect-error The class must support construction without parameters.
 fromClass(class { constructor(public name: string) {} })
+
+// JSON.parse returns any. The field must still be present in state and refs.
+class Envelope { payload = JSON.parse('{}') }
+const envelope = defineStore('envelope', fromClass(Envelope))()
+envelope.$state.payload
+storeToRefs(envelope).payload.value

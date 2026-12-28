@@ -13,7 +13,8 @@ type GetterKeys<T> = {
 }[keyof T]
 
 type ActionKeys<T> = {
-  [K in keyof T]-?: T[K] extends Method ? K : never
+  // Untyped data (e.g. JSON.parse) is assignable to functions too. Keep it in state.
+  [K in keyof T]-?: unknown extends T[K] ? never : T[K] extends Method ? K : never
 }[keyof T]
 
 type StoreOptions<T> = {
