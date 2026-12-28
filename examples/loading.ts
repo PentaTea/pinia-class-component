@@ -16,6 +16,7 @@ export function loading<Key extends string>(key: Key) {
       const counts = active.get(store) ?? new Map<string, number>()
       active.set(store, counts)
       onDispose(() => {
+        active.delete(store)
         if (counts.delete(key)) store[key] = false
       })
 

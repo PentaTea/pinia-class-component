@@ -120,14 +120,29 @@ it('replaces scheduled actions during Pinia HMR and cancels the old timer', () =
   }
   const useStep = defineStore('step', fromClass(Before))
   const store = useStep(app())
-  store.step()
+  const { step } = store
+  step()
   const update = acceptHMRUpdate(useStep, { data: {} })
   update({ useStep: defineStore('step', fromClass(After)) })
   store.step()
-  store.step()
+  step()
   vi.runAllTimers()
   expect(store.n).toBe(11)
   store.step()
   store.$dispose()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('rolls back partial registration if a custom factory fails', () => {
+  const cleanup = vi.fn()
+  const broken = perInstance<[], void>((run, { onDispose }) => {
+    onDispose(cleanup)
+    throw new Error('factory failed')
+  })
+  class Faulty { @broken run() {} }
+  const pinia = app()
+  const useFaulty = defineStore('faulty', fromClass(Faulty))
+  expect(() => useFaulty(pinia)).toThrow('factory failed')
+  expect(() => useFaulty(pinia)).toThrow('factory failed')
+  expect(cleanup).toHaveBeenCalledTimes(2)
 })

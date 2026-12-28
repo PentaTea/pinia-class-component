@@ -1,4 +1,5 @@
-const fields = new WeakMap<object, Set<string>>()
+// The class, decorator and adapter can come from different ESM or CommonJS builds.
+const fields = Symbol.for('pinia-class-component/v1/fields')
 
 /** Include a public instance field in pinia-plugin-persistedstate v4's pick list. */
 export function persist(_: undefined, context: ClassFieldDecoratorContext) {
@@ -14,14 +15,17 @@ export function persist(_: undefined, context: ClassFieldDecoratorContext) {
     throw new Error('@persist needs decorator metadata. Polyfill Symbol.metadata before importing your stores.')
   }
 
-  const names = fields.get(metadata) ?? new Set<string>()
+  if (!Object.hasOwn(metadata, fields)) {
+    Object.defineProperty(metadata, fields, { value: new Set<string>() })
+  }
+  const names = metadata[fields] as Set<string>
   names.add(name)
-  fields.set(metadata, names)
 }
 
 export function persistenceFor(Store: new () => object) {
-  const metadata = Reflect.get(Store, Symbol.metadata ?? Symbol.for('Symbol.metadata'))
-  const names = fields.get(metadata)
+  const metadata = (Symbol.metadata && Reflect.get(Store, Symbol.metadata))
+    ?? Reflect.get(Store, Symbol.for('Symbol.metadata'))
+  const names: Set<string> | undefined = metadata?.[fields]
   if (!names) return
   return {
     pick: [...names],

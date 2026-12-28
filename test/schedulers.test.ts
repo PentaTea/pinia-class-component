@@ -129,3 +129,15 @@ it('shares rejections and permits an immediate retry', async () => {
   store.offline = false
   await expect(store.load('a')).resolves.toBe('a')
 })
+
+it('shares the first read even if a synchronous action listener re-enters it', async () => {
+  const store = createSearch()
+  let nested: Promise<string> | undefined
+  const unsubscribe = store.$onAction(() => {
+    unsubscribe()
+    nested = store.load('a')
+  })
+  const first = store.load('a')
+  expect(nested).toBe(first)
+  await expect(first).resolves.toBe('a')
+})

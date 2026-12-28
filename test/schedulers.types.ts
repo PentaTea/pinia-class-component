@@ -1,4 +1,4 @@
-import { debounce, singleFlight, throttle } from '../src/index.js'
+import { debounce, perInstance, singleFlight, throttle } from '../src/index.js'
 
 class InvalidSchedules {
   // @ts-expect-error Delayed actions cannot return a value to the caller.
@@ -28,4 +28,12 @@ class InvalidSchedules {
   // @ts-expect-error A read must return a promise.
   @singleFlight
   cached(id: string) { return id }
+}
+
+const upper = perInstance<[string], void>(run => text => run(text.toUpperCase()))
+class InvalidWrapper {
+  // @ts-expect-error The wrapper cannot process numbers.
+  @upper save(input: string | number) {}
+  // @ts-expect-error The wrapper requires a string.
+  @upper print(input?: string) {}
 }

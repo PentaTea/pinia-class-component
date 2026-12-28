@@ -45,12 +45,12 @@ function schedule(mode: 'debounce' | 'throttle', ms: number) {
 }
 
 /** Share a pending read for one string id until it fulfills or rejects. */
-export function singleFlight<Store, Args extends unknown[], Result extends Promise<unknown>>(
-  method: Method<Store, Args, Result>,
-  context: [Args] extends [[string]] ? Context<Store, Args, Result> : never,
+export function singleFlight<Store, Args extends unknown[], Value>(
+  method: Method<Store, Args, Promise<Value>>,
+  context: [Args] extends [[string]] ? Context<Store, Args, Promise<Value>> : never,
 ) {
-  return perInstance<Args, Result>((run, { onDispose }) => {
-    const pending = new Map<Args[0], Result>()
+  return perInstance<Args, Promise<Value>>((run, { onDispose }) => {
+    const pending = new Map<Args[0], Promise<Value>>()
     onDispose(() => pending.clear())
 
     return (...args) => {
@@ -58,8 +58,19 @@ export function singleFlight<Store, Args extends unknown[], Result extends Promi
       const existing = pending.get(id)
       if (existing) return existing
 
-      const request = run(...args)
+      // Pinia listeners and synchronous watchers can re-enter before run returns.
+      let resolve!: (value: Promise<Value>) => void
+      let reject!: (reason: unknown) => void
+      const request = new Promise<Value>((ok, fail) => {
+        resolve = ok
+        reject = fail
+      })
       pending.set(id, request)
+      try {
+        resolve(run(...args))
+      } catch (error) {
+        reject(error)
+      }
       const clear = () => pending.delete(id)
       request.then(clear, clear)
       return request

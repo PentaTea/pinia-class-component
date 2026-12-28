@@ -1,6 +1,6 @@
 import { persistenceFor } from './persist.js'
 
-export const classStore = Symbol('fromClass')
+export const classStore = Symbol.for('pinia-class-component/v1/store')
 
 type Method = (...args: never[]) => unknown
 
