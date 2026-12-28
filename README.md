@@ -65,6 +65,27 @@ const user = useUser()
 user.login(...)
 ```
 
+## State and resets
+
+Create mutable values in class field initializers, such as `items = []`. Each
+Pinia instance gets fresh field values, and `$reset()` runs the initializers
+again. Keep constructors free of side effects. Ordinary stores run the
+constructor only when Pinia requests initial state.
+
+For compatibility, classes using `createDecorator` also run the constructor
+once during decoration so hooks can inspect initial fields. Hooks run once.
+They can add, replace or remove top-level state properties. In-place changes
+to a nested field during decoration are lost when the field is recreated.
+
+The `state` object passed to `@Store({ state: ... })` and values supplied by
+hooks are copied shallowly. Nested objects and arrays supplied this way can
+still be shared across Pinia instances and resets.
+
+## Development
+
+Use Node.js 18+ and Yarn 1. Run `yarn install --frozen-lockfile` and then
+`npm test` to rebuild the package and run the Pinia 2 tests.
+
 Inspired by [vue-class-component](https://github.com/vuejs/vue-class-component)
 
 ## License
