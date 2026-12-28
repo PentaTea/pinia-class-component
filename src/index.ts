@@ -29,7 +29,7 @@ export function Store<C extends S>(options: StoreOptions | C) {
 const $internalHooks: any[] = [];
 
 function storeFactory<C extends S>(Store: C, options: StoreOptions = {}) {
-  options = { ...options };
+  options = Object.assign({}, options);
   options.name = options.name || options.id || Store["name"];
   options.state || (options.state = {});
   options.actions || (options.actions = {});
