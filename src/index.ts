@@ -29,6 +29,7 @@ export function Store<C extends S>(options: StoreOptions | C) {
 const $internalHooks: any[] = [];
 
 function storeFactory<C extends S>(Store: C, options: StoreOptions = {}) {
+  options = { ...options };
   options.name = options.name || options.id || Store["name"];
   options.state || (options.state = {});
   options.actions || (options.actions = {});
@@ -66,7 +67,15 @@ function storeFactory<C extends S>(Store: C, options: StoreOptions = {}) {
   if (decorators && decorators.length) {
     // Legacy hooks run once and can inspect or replace initial field values.
     const fields = new Store();
-    Object.assign(options.state!, fields);
+    const preview = Object.assign({}, options.state, fields);
+    // Assigning the sampled value still overrides a dynamic field initializer.
+    const written = new Set<PropertyKey>();
+    options.state = new Proxy(preview, {
+      set(target, key, value) {
+        written.add(key);
+        return Reflect.set(target, key, value);
+      },
+    });
     decorators.forEach((fn) => fn(options));
     delete (Store as WithDecorators)["__decorators__"];
 
@@ -76,7 +85,7 @@ function storeFactory<C extends S>(Store: C, options: StoreOptions = {}) {
     Object.keys(fields).forEach((key) => {
       if (!Object.prototype.hasOwnProperty.call(overrides, key)) {
         removed.push(key);
-      } else if (Object.is(overrides[key], fields[key])) {
+      } else if (!written.has(key) && Object.is(overrides[key], fields[key])) {
         delete overrides[key];
       }
     });

@@ -70,3 +70,26 @@ test("custom decorators see initial fields once and can override state", () => {
   assert.equal("transient" in counter.$state, false);
   assert.equal(calls, 1);
 });
+
+test("decorator assignments win even when equal to the first sampled value", () => {
+  const { reactive } = require("vue");
+  let mode = "default";
+  class View extends Pinia {
+    mode = mode;
+    items = [];
+  }
+  createDecorator((options, key) => {
+    options.state[key] = "default";
+  })(View.prototype, "mode");
+  const UseView = Store({ state: reactive({}) })(View);
+  mode = "advanced";
+  setActivePinia(createPinia());
+  const view = new UseView();
+  assert.equal(view.mode, "default");
+  view.items.push(1);
+  setActivePinia(createPinia());
+  assert.deepEqual(new UseView().items, []);
+  view.$reset();
+  assert.deepEqual(view.items, []);
+  assert.equal(view.mode, "default");
+});
