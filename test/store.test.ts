@@ -1,7 +1,8 @@
 import { acceptHMRUpdate, createPinia, defineStore, disposePinia, storeToRefs } from 'pinia'
 import { createSSRApp } from 'vue'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { classActions, debounce, fromClass, perInstance, throttle } from '../src/index.js'
+import { defineClassStore, fromClass } from '../src/index.js'
+import { classActions, debounce, perInstance, throttle } from '../src/action-entry.js'
 
 function app() {
   const pinia = createPinia().use(classActions)
@@ -60,9 +61,46 @@ it('uses server state without creating a second initial instance', () => {
   expect(counter.n).toBe(1)
 })
 
+it('inherits state and behavior with native this, super and independent store IDs', () => {
+  class Parent {
+    protected _name = ''
+    get name() { return this._name }
+    setName(name: string) { this._name = this.format(name) }
+    format(name: string) { return name.trim() }
+  }
+  class Child extends Parent {}
+  class Grandchild extends Child {
+    override format(name: string) { return super.format(name).toUpperCase() }
+    override get name() { return '@' + super.name }
+  }
+
+  const p = createPinia()
+  const parent = defineClassStore('parent', Parent)(p)
+  const child = defineClassStore('child', Child)(p)
+  const grandchild = defineClassStore('grandchild', Grandchild)(p)
+  const { setName } = child
+  setName('AnyName')
+  grandchild.setName(' lin ')
+  expect(child.name).toBe('AnyName')
+  expect(storeToRefs(grandchild).name.value).toBe('@LIN')
+  expect(parent.name).toBe('')
+  grandchild.$reset()
+  expect(grandchild.name).toBe('@')
+  expect(child.name).toBe('AnyName')
+})
+
+it('rejects fields that hide inherited methods', () => {
+  class Parent { save() {} }
+  class Child extends Parent {
+    constructor() {
+      super()
+      Object.defineProperty(this, 'save', { value: 1, enumerable: true })
+    }
+  }
+  expect(() => fromClass(Child).state()).toThrow(/save.*shadows/)
+})
+
 it('rejects unsupported members where they first become visible', () => {
-  class Parent { n = 1 }
-  expect(() => fromClass(class extends Parent {})).toThrow(/inheritance/)
   expect(() => fromClass(class { set count(n: number) {} })).toThrow(/getter/)
   expect(() => fromClass(class { $reset() {} })).toThrow(/\$reset/)
   expect(() => fromClass(class { action = () => 1 }).state()).toThrow(/method/)
@@ -118,12 +156,12 @@ it('replaces scheduled actions during Pinia HMR and cancels the old timer', () =
     n = 0
     @debounce(5) step() { this.n += 10 }
   }
-  const useStep = defineStore('step', fromClass(Before))
+  const useStep = defineClassStore('step', Before)
   const store = useStep(app())
   const { step } = store
   step()
   const update = acceptHMRUpdate(useStep, { data: {} })
-  update({ useStep: defineStore('step', fromClass(After)) })
+  update({ useStep: defineClassStore('step', After) })
   store.step()
   step()
   vi.runAllTimers()

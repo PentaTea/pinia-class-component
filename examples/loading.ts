@@ -1,4 +1,4 @@
-import { perInstance } from 'pinia-class-component'
+import { perInstance } from 'pinia-class-component/actions'
 
 const active = new WeakMap<object, Map<string, number>>()
 

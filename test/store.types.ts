@@ -1,5 +1,6 @@
 import { defineStore, storeToRefs } from 'pinia'
-import { debounce, fromClass, singleFlight } from '../src/index.js'
+import { defineClassStore, fromClass } from '../src/index.js'
+import { debounce, singleFlight } from '../src/action-entry.js'
 
 class Cart {
   items: { sku: string }[] = []
@@ -12,7 +13,8 @@ class Cart {
   @singleFlight
   async lookup(sku: string) { return this.find(sku) }
 }
-const useCart = defineStore('cart', fromClass(Cart))
+const useCart = defineClassStore('cart', Cart)
+const literalId: 'cart' = useCart.$id
 const cart = useCart()
 const refs = storeToRefs(cart)
 const count: number = refs.count.value
@@ -45,3 +47,23 @@ class Envelope { payload = JSON.parse('{}') }
 const envelope = defineStore('envelope', fromClass(Envelope))()
 envelope.$state.payload
 storeToRefs(envelope).payload.value
+
+abstract class Collection<T> {
+  items: T[] = []
+  abstract get visible(): T[]
+  add(value: T) { this.items.push(value) }
+}
+class Names extends Collection<string> {
+  get visible() { return this.items.filter(Boolean) }
+}
+const useNames = defineClassStore('names', Names)
+const native: typeof useNames = defineStore('names', fromClass(Names))
+const names = useNames()
+const visible: string[] = names.visible
+names.add('Lin')
+// @ts-expect-error Concrete generic arguments are preserved.
+names.add(1)
+// @ts-expect-error Only concrete classes can be registered.
+defineClassStore('abstract', Collection)
+// @ts-expect-error The concrete class must support construction without arguments.
+defineClassStore('required', class { constructor(public name: string) {} })
