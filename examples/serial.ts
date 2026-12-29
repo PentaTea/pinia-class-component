@@ -1,4 +1,4 @@
-import { perInstance } from 'pinia-class-component'
+import { perInstance } from 'pinia-class-component/actions'
 
 /**
  * Queue writes in call order, starting on the next microtask.

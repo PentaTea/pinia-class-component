@@ -1,43 +1,71 @@
-// Exercise the package export map and emitted files without the test runner's aliases.
+// Exercise the public export map and built files without the test runner's aliases.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createPinia, defineStore } from 'pinia'
-import { createSSRApp } from 'vue'
+import { createSSRApp, nextTick } from 'vue'
 import * as esm from 'pinia-class-component'
+import * as actions from 'pinia-class-component/actions'
+import * as persistence from 'pinia-class-component/persist'
 
-const cjs = createRequire(import.meta.url)('pinia-class-component')
-assert.deepEqual(Object.keys(cjs).sort(), Object.keys(esm).sort())
+const require = createRequire(import.meta.url)
+const cjs = require('pinia-class-component')
+const cjsActions = require('pinia-class-component/actions')
+const cjsPersistence = require('pinia-class-component/persist')
 
-for (const { fromClass } of [esm, cjs]) {
-  class Counter {
+for (const api of [esm, cjs]) {
+  assert.deepEqual(Object.keys(api).sort(), ['defineClassStore', 'fromClass'])
+  class Base {
     n = 0
     increment() { this.n++ }
   }
-  const counter = defineStore('counter', fromClass(Counter))(createPinia())
-  counter.increment()
-  assert.equal(counter.n, 1)
-  counter.$reset()
-  assert.equal(counter.n, 0)
+  class Counter extends Base {
+    increment() { super.increment(); super.increment() }
+  }
+  for (const useCounter of [
+    api.defineClassStore('counter', Counter),
+    defineStore('counter', api.fromClass(Counter)),
+  ]) {
+    const counter = useCounter(createPinia())
+    counter.increment()
+    assert.equal(counter.n, 2)
+    counter.$reset()
+    assert.equal(counter.n, 0)
+  }
 }
 
-// A consumer and a component library can load different builds of this package.
-const metadata = {}
-class Cards { favorites = [] }
-Object.defineProperty(Cards, Symbol.metadata ?? Symbol.for('Symbol.metadata'), { value: metadata })
-cjs.persist(undefined, { kind: 'field', name: 'favorites', metadata })
-assert.deepEqual(esm.fromClass(Cards).persist.pick, ['favorites'])
+for (const api of [actions, cjsActions]) {
+  assert.deepEqual(Object.keys(api).sort(), ['classActions', 'debounce', 'perInstance', 'singleFlight', 'throttle'])
+}
+for (const api of [persistence, cjsPersistence]) {
+  assert.deepEqual(Object.keys(api).sort(), ['classPersist', 'persist'])
+}
 
-const pinia = createPinia().use(cjs.classActions)
-createSSRApp({}).use(pinia)
-class Reader {
+// A component library and its consumer can load different builds of the package.
+let initialize
+cjsPersistence.persist(undefined, {
+  kind: 'field', name: 'favorites', addInitializer(fn) { initialize = fn },
+})
+class Cards {
+  favorites = []
   calls = 0
+  constructor() { initialize.call(this) }
   async load(id) {
     this.calls++
     return id
   }
 }
-Reader.prototype.load = esm.singleFlight(Reader.prototype.load, { kind: 'method', name: 'load' })
-const reader = defineStore('reader', esm.fromClass(Reader))(pinia)
-await Promise.all([reader.load('a'), reader.load('a')])
-assert.equal(reader.calls, 1)
-reader.$dispose()
+Cards.prototype.load = actions.singleFlight(Cards.prototype.load, { kind: 'method', name: 'load' })
+const data = new Map([['cards', '{"favorites":["a"],"calls":42}']])
+const pinia = createPinia().use(cjsActions.classActions).use(persistence.classPersist({
+  getItem: key => data.get(key) ?? null,
+  setItem: (key, value) => data.set(key, value),
+}))
+createSSRApp({}).use(pinia)
+const cards = esm.defineClassStore('cards', Cards)(pinia)
+assert.deepEqual(cards.favorites, ['a'])
+await Promise.all([cards.load('a'), cards.load('a')])
+assert.equal(cards.calls, 1)
+cards.$reset()
+await nextTick()
+assert.equal(data.get('cards'), '{"favorites":[]}')
+cards.$dispose()

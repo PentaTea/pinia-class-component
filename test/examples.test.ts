@@ -1,5 +1,6 @@
-import { acceptHMRUpdate, createPinia, defineStore, disposePinia } from 'pinia'
-import { classActions, fromClass } from 'pinia-class-component'
+import { acceptHMRUpdate, createPinia, disposePinia } from 'pinia'
+import { defineClassStore } from 'pinia-class-component'
+import { classActions } from 'pinia-class-component/actions'
 import { createApp } from 'vue'
 import { expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
 import { loading } from '../examples/loading.js'
@@ -35,7 +36,7 @@ class Draft {
   }
 }
 
-const useDraft = defineStore('draft', fromClass(Draft))
+const useDraft = defineClassStore('draft', Draft)
 
 function app() {
   const pinia = createPinia().use(classActions)
@@ -166,7 +167,7 @@ it('keeps pending counts independent across hot updates of the same store', asyn
   const store = useDraft(app())
   const previous = store.load()
   const update = acceptHMRUpdate(useDraft, { data: {} })
-  update({ useDraft: defineStore('draft', fromClass(Draft)) })
+  update({ useDraft: defineClassStore('draft', Draft) })
   const current = pending()
   const next = store.load(current.promise)
   await previous

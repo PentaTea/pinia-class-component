@@ -1,5 +1,5 @@
 import { debounce } from 'lodash-es'
-import { perInstance } from 'pinia-class-component'
+import { perInstance } from 'pinia-class-component/actions'
 
 /** Wait for a quiet interval, with a three-interval limit during continuous input. */
 export function settled(ms: number) {

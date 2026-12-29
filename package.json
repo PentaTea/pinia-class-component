@@ -1,25 +1,61 @@
 {
   "name": "pinia-class-component",
-  "version": "1.0.0-alpha.0",
-  "description": "Plain TypeScript classes as Pinia stores, with optional decorators.",
+  "version": "1.0.0",
+  "description": "Define native Pinia stores with TypeScript classes, inheritance and optional decorators.",
   "license": "MIT",
   "author": "PentaTea <2490445193@qq.com>",
   "repository": "https://github.com/PentaTea/pinia-class-component",
-  "keywords": ["pinia", "vue", "class", "decorator", "typescript"],
+  "keywords": [
+    "pinia",
+    "vue",
+    "class",
+    "decorator",
+    "typescript"
+  ],
   "type": "module",
   "sideEffects": false,
-  "files": ["dist", "examples", "MIGRATION.md"],
+  "files": [
+    "dist",
+    "examples",
+    "MIGRATION.md"
+  ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./actions": {
+      "import": {
+        "types": "./dist/action-entry.d.mts",
+        "default": "./dist/action-entry.mjs"
+      },
+      "require": {
+        "types": "./dist/action-entry.d.cts",
+        "default": "./dist/action-entry.cjs"
+      }
+    },
+    "./persist": {
+      "import": {
+        "types": "./dist/persist.d.mts",
+        "default": "./dist/persist.mjs"
+      },
+      "require": {
+        "types": "./dist/persist.d.cts",
+        "default": "./dist/persist.cjs"
+      }
     }
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm,cjs --dts --unbundle",
+    "build": "tsdown src/index.ts src/action-entry.ts src/persist.ts --format esm,cjs --dts --unbundle",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build && node test/package.mjs",
@@ -27,17 +63,12 @@
   },
   "peerDependencies": {
     "pinia": "^2.3.1 || ^3.0.0 || ^4.0.0",
-    "vue": "^3.5.11",
-    "pinia-plugin-persistedstate": "^4.2.0"
-  },
-  "peerDependenciesMeta": {
-    "pinia-plugin-persistedstate": { "optional": true }
+    "vue": "^3.5.11"
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",
     "lodash-es": "^4.17.21",
     "pinia": "^3.0.4",
-    "pinia-plugin-persistedstate": "^4.7.1",
     "tsdown": "^0.23.13",
     "typescript": "~5.9.3",
     "vitest": "^5.1.2",

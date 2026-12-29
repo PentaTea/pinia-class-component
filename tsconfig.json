@@ -5,7 +5,11 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "ESNext.Decorators"],
     "strict": true,
-    "paths": { "pinia-class-component": ["./src/index.ts"] },
+    "paths": {
+      "pinia-class-component": ["./src/index.ts"],
+      "pinia-class-component/actions": ["./src/action-entry.ts"],
+      "pinia-class-component/persist": ["./src/persist.ts"]
+    },
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },

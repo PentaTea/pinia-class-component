@@ -1,14 +1,17 @@
 # pinia-class-component
 
-Write a plain TypeScript class and get a native Pinia store. Fields hold state, getters compute values, and methods become actions.
+Write a TypeScript class and get a native Pinia store. Fields hold state, getters compute values, and methods become actions.
 
-This branch is a **1.0 preview**. Existing users can follow the [migration guide](MIGRATION.md). To try the local build, run `npm ci && npm pack` in this checkout, then install the resulting `.tgz` in a Vue 3.5 application with Pinia.
+```sh
+npm install pinia-class-component pinia
+```
+
+Use Vue 3.5.11+ with Pinia 2.3.1, 3 or 4. Upgrading from 0.9 or the 1.0 preview? See the [migration guide](MIGRATION.md).
 
 ## A store in one class
 
 ```ts
-import { defineStore } from 'pinia'
-import { fromClass } from 'pinia-class-component'
+import { defineClassStore } from 'pinia-class-component'
 
 class Cart {
   items: string[] = []
@@ -22,10 +25,10 @@ class Cart {
   }
 }
 
-export const useCart = defineStore('cart', fromClass(Cart))
+export const useCart = defineClassStore('cart', Cart)
 ```
 
-Call the store in component setup after installing Pinia.
+Install Pinia as usual. Call the store in component setup.
 
 ```ts
 import { storeToRefs } from 'pinia'
@@ -39,15 +42,68 @@ add('apple')        // count.value is 1
 cart.$reset()       // count.value is 0
 ```
 
-No decorators or extra plugins are required here. Pinia creates state lazily. Each instance and each reset gets fresh field initializers. For SSR, pass the request's Pinia instance to `useCart(pinia)` outside component setup.
+No decorators or extra plugins are required. Each Pinia instance and each reset gets fresh field defaults. For SSR, pass the request's Pinia instance to `useCart(pinia)` outside component setup.
 
-## Optional decorators
+## Inherit behavior
 
-Use **standard TypeScript decorators** with `experimentalDecorators` disabled. The following example opts into both action scheduling and persistence.
+Use ordinary TypeScript base classes, including abstract and generic classes. Register only the concrete classes you want to use as stores.
+
+```ts
+import { defineClassStore } from 'pinia-class-component'
+
+abstract class List<T> {
+  items: T[] = []
+  get count() { return this.items.length }
+  add(item: T) { this.items.push(item) }
+}
+
+class Tags extends List<string> {
+  override add(tag: string) {
+    const name = tag.trim()
+    if (name && !this.items.includes(name)) super.add(name)
+  }
+}
+
+export const useTags = defineClassStore('tags', Tags)
+```
+
+The closest method or getter wins. Calls through `this` reach the override. A call to `super.add()` runs the parent implementation inside the current action. Give each store a distinct, stable ID to keep its state independent.
+
+## Native Pinia options
+
+`defineClassStore('cart', Cart)` is shorthand for `defineStore('cart', fromClass(Cart))`. Spread the options to add a Pinia plugin's own settings or a native option.
 
 ```ts
 import { defineStore } from 'pinia'
-import { debounce, fromClass, persist, singleFlight, throttle } from 'pinia-class-component'
+import { fromClass } from 'pinia-class-component'
+
+export const useCart = defineStore('cart', {
+  ...fromClass(Cart),
+  // Add plugin options here.
+})
+```
+
+## Optional decorators
+
+Use standard TypeScript decorators (TypeScript 5+ with `experimentalDecorators` disabled). No metadata setup is needed. For the subpath imports, use a module resolver that understands package exports, such as `bundler` with Vite or `nodenext` with Node.js.
+
+Register the plugins you use once per Pinia instance, before creating stores.
+
+```ts
+import { createPinia } from 'pinia'
+import { classActions } from 'pinia-class-component/actions'
+import { classPersist } from 'pinia-class-component/persist'
+
+const pinia = createPinia()
+pinia.use(classActions)    // for action decorators
+pinia.use(classPersist())  // for @persist
+app.use(pinia)
+```
+
+```ts
+import { defineClassStore } from 'pinia-class-component'
+import { debounce, singleFlight, throttle } from 'pinia-class-component/actions'
+import { persist } from 'pinia-class-component/persist'
 import { api } from './api'
 
 class Cards {
@@ -65,60 +121,38 @@ class Cards {
   async load(id: string) { return api.card(id) }
 }
 
-export const useCards = defineStore('cards', fromClass(Cards))
+export const useCards = defineClassStore('cards', Cards)
 ```
 
-Register only the plugins you use, once per app, before creating stores.
-
-```ts
-import { createPinia } from 'pinia'
-import { classActions } from 'pinia-class-component'
-import persistedstate from 'pinia-plugin-persistedstate'
-
-const pinia = createPinia()
-pinia.use(classActions)    // for action decorators
-pinia.use(persistedstate)  // for @persist, in the browser
-app.use(pinia)
-```
+### Actions
 
 | Decorator | Behavior |
 | --- | --- |
 | `@debounce(ms)` | Run the last call after a quiet interval. Synchronous `void` methods only. |
 | `@throttle(ms)` | Run immediately and keep the last pending call for the next interval. Synchronous `void` methods only. |
 | `@singleFlight` | Share a pending promise for one string ID. Release it on success or failure. Use for reads where the ID fully identifies the result. |
-| `@persist` | Select this field for both saving and restoring via `pinia-plugin-persistedstate` v4. |
 
-Use one scheduler per method. Components sharing a store also share its timers and pending reads. Pinia's `$onAction` observes actual executions. `$dispose()` cancels pending timers. Component unmount and `$reset()` do not. An in-flight request may still finish, so check that results are current before committing them.
+Decorators follow the method. An inherited method keeps its decorator. An override chooses its own, and `super` runs directly without a second timer or action event. Use one action decorator per method.
 
-### Persistence setup
+Components sharing a store share its timers and pending reads. Pinia's `$onAction` observes actual executions. `$dispose()` cancels pending timers. Component unmount and `$reset()` do not. A running request may still finish.
 
-Install the storage plugin separately. Use `pinia-plugin-persistedstate@4.2.0` with Pinia 2.3.1, or `4.7.1` with Pinia 3 or 4. Existing plugin registrations work. In SSR, skip the browser plugin on the server or provide request-local storage. Without the plugin the fields remain ordinary state. Unmarked stores follow your plugin's global defaults.
+### Persistence
 
-`@persist` needs decorator metadata at class definition time. Transforms that supply it directly need no setup. For `tsc` on a runtime without `Symbol.metadata`, import a small setup module **before** importing any decorated stores, on both client and server.
+`@persist` selects a top-level field for saving and restoring. Inherited selections follow the field name, even when a subclass changes its default. Without `classPersist()`, the field behaves like ordinary state.
 
-```ts
-// metadata.ts
-if (!('metadata' in Symbol)) {
-  Object.defineProperty(Symbol, 'metadata', { value: Symbol.for('Symbol.metadata') })
-}
-```
+- The default is browser `localStorage` under the store ID. Pass a synchronous object with `getItem` and `setItem` to use other storage, for example `classPersist(sessionStorage)` in a browser.
+- Use small, JSON-compatible values. Each selected field is restored as a whole, including every nested property. Use a separate field for data you want to keep in memory. The plugin does no schema validation.
+- Nested edits are batched, `$reset()` restores defaults, and disposal flushes pending edits. Read, write and JSON errors produce a warning and leave the store usable.
+- Preload a separate state snapshot, such as a deserialized SSR payload. It takes priority over storage. Avoid reusing the live object returned by a state factory. Subsequent edits are saved. The default plugin skips storage on the server.
+- For custom serialization, migrations or other policies, use your preferred Pinia plugin through `fromClass`. Use one persistence mechanism per store.
 
-Use an explicit native `persist` option instead of field decorators for per-store storage, migrations or custom serializers. Spreading options lets Pinia type-check plugin settings.
+### Make a decorator
 
-```ts
-defineStore('cart', {
-  ...fromClass(Cart),
-  persist: { pick: ['items'], key: 'cart-v2' },
-})
-```
-
-## Make a decorator
-
-`perInstance` gives each store method its own wrapper around the bound Pinia action. A Lodash user can add a maximum wait without changing the store or the library.
+`perInstance` gives each store method its own wrapper around the bound Pinia action. For example, use Lodash to set a maximum wait during continuous input.
 
 ```ts
 import { debounce } from 'lodash-es'
-import { perInstance } from 'pinia-class-component'
+import { perInstance } from 'pinia-class-component/actions'
 
 const settled = (ms: number) =>
   perInstance((run, { onDispose }) => {
@@ -130,18 +164,18 @@ const settled = (ms: number) =>
 
 Use `@settled(300)` on a synchronous `void` action. A wrapper returning a value can declare its contract with `perInstance<[id: string], Promise<Card>>(...)`. The factory also receives `store`. Register cleanup during factory execution.
 
-Copy the tested examples for [Lodash](examples/settled.ts), [queued writes](examples/serial.ts) or [concurrent loading indicators](examples/loading.ts). Each example states its disposal and concurrency rules.
+See the tested examples for [Lodash](examples/settled.ts), [queued writes](examples/serial.ts) and [concurrent loading indicators](examples/loading.ts).
 
 ## Class conventions
 
-- Use a standalone class with public writable data fields, getter-only accessors and prototype methods. Keep initialization synchronous, repeatable and free of I/O. Hydration can skip construction.
-- Reserve Pinia's `$` names and internal members. Avoid inheritance, arrow fields, setters, private members and Vue refs as fields. A getter can return a function for parameterized queries. Each invocation still runs that function.
-- TypeScript represents a getter without a setter as a readonly property. Use writable fields for state. A `readonly` field would be typed as a getter even though it is data at runtime.
-- Inside the class, `this` is typed as the business class. Access Pinia helpers such as `$reset()` on the returned store. Export the use function to keep callers from accidentally constructing a plain instance.
-- For Vite HMR, keep the [native Pinia accept handler](https://pinia.vuejs.org/cookbook/hot-module-replacement.html). Action wrappers rebind using Pinia's development-only `_hotUpdate` when available. Reload after changing persistence fields or plugin configuration.
+- Use public writable data fields, getter-only accessors and prototype methods. Keep construction synchronous, repeatable and free of I/O. Pinia creates state lazily. With preloaded state, `classPersist` may construct once to discover field names.
+- Initialize every state field. SSR payloads must preserve all top-level state keys so Pinia can create refs for them. Plain JSON drops `undefined`, so use a default such as `null` or a serializer that preserves it.
+- Pinia supplies the store proxy as `this`. Avoid instance checks, private fields, arrow fields, setters, Vue refs as data and Pinia's reserved members. Access helpers such as `$reset()` on the returned store.
+- TypeScript represents a getter without a setter as a readonly property. A `readonly` field would be typed as a getter even though it is data at runtime. Use writable fields for state.
+- For Vite HMR, keep the [native Pinia accept handler](https://pinia.vuejs.org/cookbook/hot-module-replacement.html). Reload after changing persistence selections or plugin configuration.
 
 ## Development
 
-Use Node 24.11+ and npm. Run `npm ci`, then `npm run check` for strict type checks, runtime tests and ESM/CommonJS builds. The library has no bundled utility or storage dependency.
+Use Node 24.11+ and npm. Run `npm ci`, then `npm run check` for strict type checks, runtime tests and ESM/CommonJS builds.
 
 [MIT](LICENSE)

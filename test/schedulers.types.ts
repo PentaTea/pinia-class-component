@@ -1,4 +1,5 @@
-import { debounce, perInstance, singleFlight, throttle } from '../src/index.js'
+import { debounce, perInstance, singleFlight, throttle } from '../src/action-entry.js'
+import { defineClassStore } from '../src/index.js'
 
 class InvalidSchedules {
   // @ts-expect-error Delayed actions cannot return a value to the caller.
@@ -25,6 +26,10 @@ class InvalidSchedules {
   @singleFlight
   async localized(id: string, locale?: string) { return [id, locale] }
 
+  // @ts-expect-error A rest parameter could change the read for the same id.
+  @singleFlight
+  async related(id: string, ...tags: string[]) { return [id, ...tags] }
+
   // @ts-expect-error A read must return a promise.
   @singleFlight
   cached(id: string) { return id }
@@ -37,3 +42,18 @@ class InvalidWrapper {
   // @ts-expect-error The wrapper requires a string.
   @upper print(input?: string) {}
 }
+
+abstract class Repository<Id extends string, Item> {
+  abstract read(id: Id): Promise<Item>
+
+  @singleFlight
+  async load(id: Id) { return this.read(id) }
+}
+
+class Users extends Repository<`user-${number}`, string> {
+  async read(id: `user-${number}`) { return id.toUpperCase() }
+}
+const users = defineClassStore('users', Users)()
+const result: Promise<string> = users.load('user-1')
+// @ts-expect-error A subclass retains its specific ID type.
+users.load('team-1')

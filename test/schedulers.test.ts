@@ -1,7 +1,8 @@
-import { createPinia, defineStore, disposePinia } from 'pinia'
+import { createPinia, disposePinia } from 'pinia'
 import { createApp } from 'vue'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { classActions, debounce, fromClass, singleFlight, throttle } from '../src/index.js'
+import { defineClassStore } from '../src/index.js'
+import { classActions, debounce, singleFlight, throttle } from '../src/action-entry.js'
 
 class Search {
   queries: string[] = []
@@ -30,7 +31,7 @@ class Search {
   }
 }
 
-const useSearch = defineStore('search', fromClass(Search))
+const useSearch = defineClassStore('search', Search)
 
 function createSearch() {
   const pinia = createPinia().use(classActions)

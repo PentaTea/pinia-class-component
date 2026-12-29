@@ -1,38 +1,80 @@
-// The class, decorator and adapter can come from different ESM or CommonJS builds.
-const fields = Symbol.for('pinia-class-component/v1/fields')
+import type { PiniaPlugin } from 'pinia'
+import { onScopeDispose, toRaw, watch } from 'vue'
+import { classStore, fields, type ClassInfo } from './store.js'
 
-/** Include a public instance field in pinia-plugin-persistedstate v4's pick list. */
-export function persist(_: undefined, context: ClassFieldDecoratorContext) {
-  if (
-    context?.kind !== 'field' || context.static || context.private ||
-    typeof context.name !== 'string' || context.name.includes('.')
-  ) {
-    throw new TypeError('@persist requires a public instance field with a string name without dots.')
+/** Select an instance field for classPersist. Base and derived initializers share the same instance. */
+export function persist<This extends object>(_: undefined, context: ClassFieldDecoratorContext<This>) {
+  if (context?.kind !== 'field' || context.static || context.private || typeof context.name !== 'string') {
+    throw new TypeError('@persist requires a public instance field with a string name.')
   }
 
-  const { metadata, name } = context
-  if (!metadata) {
-    throw new Error('@persist needs decorator metadata. Polyfill Symbol.metadata before importing your stores.')
-  }
-
-  if (!Object.hasOwn(metadata, fields)) {
-    Object.defineProperty(metadata, fields, { value: new Set<string>() })
-  }
-  const names = metadata[fields] as Set<string>
-  names.add(name)
+  const { name } = context
+  context.addInitializer(function () {
+    if (!Object.hasOwn(this, fields)) {
+      Object.defineProperty(this, fields, { value: new Set<string>() })
+    }
+    const names = Reflect.get(this, fields) as Set<string>
+    names.add(name)
+  })
 }
 
-export function persistenceFor(Store: new () => object) {
-  const metadata = (Symbol.metadata && Reflect.get(Store, Symbol.metadata))
-    ?? Reflect.get(Store, Symbol.for('Symbol.metadata'))
-  const names: Set<string> | undefined = metadata?.[fields]
-  if (!names) return
-  return {
-    pick: [...names],
-    // v3 ignores pick. Reject it before it restores or subscribes to the entire store.
-    beforeRestore({ store }: { store: { $dispose(): void } }) {
-      store.$dispose()
-      throw new Error('@persist requires pinia-plugin-persistedstate v4. Upgrade from v3 before using this store.')
-    },
+interface StorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+/** Restore and save selected JSON fields under the store ID. */
+export function classPersist(storage?: StorageLike): PiniaPlugin {
+  return ({ store, options, pinia }) => {
+    const id = store.$id
+    const info = Reflect.get(options, classStore) as ClassInfo | undefined
+    if (typeof info?.fields !== 'function' || !(id in pinia.state.value)) return
+    if (!storage && typeof window === 'undefined') return
+    const names = info.fields()
+    if (!names.length) return
+
+    const warn = (error: unknown) => console.warn(`[classPersist] Store "${id}"`, error)
+    let target: StorageLike
+    try {
+      target = storage ?? window.localStorage
+    } catch (error) {
+      warn(error)
+      return
+    }
+
+    // Existing Pinia state, including an SSR payload, takes priority over storage.
+    const state = store.$state
+    if (info.fresh.delete(toRaw(state))) {
+      try {
+        const saved = JSON.parse(target.getItem(id) ?? 'null')
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+          for (const key of names) if (Object.hasOwn(saved, key)) state[key] = saved[key]
+        }
+      } catch (error) {
+        warn(error)
+      }
+    }
+
+    // Track only selected values, following Pinia when HMR replaces the state.
+    function snapshot() {
+      try {
+        const current = store.$state
+        return JSON.stringify(Object.fromEntries(names.map(key => [key, current[key]])))
+      } catch (error) {
+        warn(error)
+      }
+    }
+    let last = snapshot()
+    function save(value: string | undefined) {
+      if (value === undefined || value === last) return
+      try {
+        target.setItem(id, value)
+        last = value
+      } catch (error) {
+        warn(error)
+      }
+    }
+    watch(snapshot, save)
+    onScopeDispose(() => save(snapshot()))
   }
 }

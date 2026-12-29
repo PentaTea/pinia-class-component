@@ -45,9 +45,9 @@ function schedule(mode: 'debounce' | 'throttle', ms: number) {
 }
 
 /** Share a pending read for one string id until it fulfills or rejects. */
-export function singleFlight<Store, Args extends unknown[], Value>(
+export function singleFlight<Store, Args extends [string, ...unknown[]], Value>(
   method: Method<Store, Args, Promise<Value>>,
-  context: [Args] extends [[string]] ? Context<Store, Args, Promise<Value>> : never,
+  context: Args['length'] extends 1 ? Context<Store, Args, Promise<Value>> : never,
 ) {
   return perInstance<Args, Promise<Value>>((run, { onDispose }) => {
     const pending = new Map<Args[0], Promise<Value>>()
